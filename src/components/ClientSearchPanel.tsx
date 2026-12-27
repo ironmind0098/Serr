@@ -485,6 +485,7 @@ export function ClientSearchPanel({
 
           {/* AI Topic Suggester */}
           <AiTopicSuggester
+            key={activeClient.client_code}
             clientCode={activeClient.client_code}
             sessions={activeClientSessions}
             onApplyToNewSession={(topicTitle) =>

@@ -150,12 +150,34 @@ export function SerrApp() {
     []
   );
 
-  // Trigger lock & clear key from memory
+  // Trigger lock & clear ALL sensitive clinical + identity state from memory/DOM
   const lockWorkspace = useCallback((reason: "inactivity" | "manual") => {
     setVaultKey(null);
+    setClients([]);
     setSessionsWithNotes([]);
+    setAuditLogs([]);
+    setEditorState({ open: false });
     setLockedReason(reason);
   }, []);
+
+  const openSessionEditor = useCallback(
+    (opts: {
+      editingItem?: SessionWithNote | null;
+      clientCode?: string | null;
+      summary?: string;
+      date?: string;
+    }) => {
+      if (clients.length === 0) {
+        window.alert(
+          "ابتدا یک مراجع در بخش «خزانه هویت مراجعان» ثبت کنید و سپس یادداشت جلسه بسازید."
+        );
+        setActiveTab("identity");
+        return;
+      }
+      setEditorState({ open: true, ...opts });
+    },
+    [clients.length]
+  );
 
   // Auto-Lock inactivity tracker
   useEffect(() => {
@@ -367,14 +389,16 @@ export function SerrApp() {
         return false;
       }
       if (filterDateFrom) {
-        if (new Date(session.session_date) < new Date(filterDateFrom)) {
+        const [y, m, d] = filterDateFrom.split("-").map(Number);
+        const startLocal = new Date(y, m - 1, d, 0, 0, 0, 0);
+        if (new Date(session.session_date) < startLocal) {
           return false;
         }
       }
       if (filterDateTo) {
-        const endOfDay = new Date(filterDateTo);
-        endOfDay.setHours(23, 59, 59, 999);
-        if (new Date(session.session_date) > endOfDay) {
+        const [y, m, d] = filterDateTo.split("-").map(Number);
+        const endLocal = new Date(y, m - 1, d, 23, 59, 59, 999);
+        if (new Date(session.session_date) > endLocal) {
           return false;
         }
       }
@@ -425,7 +449,7 @@ export function SerrApp() {
             <button
               type="button"
               onClick={() =>
-                setEditorState({ open: true, clientCode: selectedClientCode })
+                openSessionEditor({ clientCode: selectedClientCode })
               }
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#2b6763] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#21524f]"
             >
@@ -698,8 +722,7 @@ export function SerrApp() {
                   <button
                     type="button"
                     onClick={() =>
-                      setEditorState({
-                        open: true,
+                      openSessionEditor({
                         clientCode: selectedClientCode,
                       })
                     }
@@ -718,8 +741,7 @@ export function SerrApp() {
           <JalaliCalendarView
             sessionsWithNotes={sessionsWithNotes}
             onNewSessionOnDate={(isoYmd) =>
-              setEditorState({
-                open: true,
+              openSessionEditor({
                 clientCode: selectedClientCode,
                 date: isoYmd,
               })
@@ -738,16 +760,14 @@ export function SerrApp() {
             selectedCode={selectedClientCode}
             onSelectCode={setSelectedClientCode}
             onNewSessionForClient={(code, suggestedSummary) =>
-              setEditorState({
-                open: true,
+              openSessionEditor({
                 editingItem: null,
                 clientCode: code,
                 summary: suggestedSummary,
               })
             }
             onEditSession={(item) =>
-              setEditorState({
-                open: true,
+              openSessionEditor({
                 editingItem: item,
               })
             }
@@ -769,8 +789,7 @@ export function SerrApp() {
                 <button
                   type="button"
                   onClick={() =>
-                    setEditorState({
-                      open: true,
+                    openSessionEditor({
                       clientCode: filterCode || selectedClientCode,
                     })
                   }

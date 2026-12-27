@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { KeyRound, Lock, ShieldCheck, Sparkles, UserCheck } from "lucide-react";
 import { DemoBanner } from "@/components/DemoBanner";
+import { normalizeDigits } from "@/lib/persian";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
 import {
   clearLocalVault,
@@ -24,12 +25,14 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [useSupabase, setUseSupabase] = useState(isSupabaseConfigured);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   async function handleLogin(e: React.FormEvent, forceDemo = false) {
     e.preventDefault();
     setError(null);
+    setNotice(null);
 
-    const activePin = forceDemo ? "1234" : pin.trim();
+    const activePin = forceDemo ? "1234" : normalizeDigits(pin.trim());
     const activeEmail = forceDemo ? "therapist@serr.demo" : email.trim();
     const mode: "demo" | "supabase" =
       !forceDemo && useSupabase && isSupabaseConfigured ? "supabase" : "demo";
@@ -57,7 +60,8 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         activePin,
         activeEmail,
         mode,
-        5
+        5,
+        forceDemo
       );
       onAuthenticated(result);
     } catch (err) {
@@ -74,6 +78,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     setError(null);
     setPin("1234");
     setEmail("therapist@serr.demo");
+    setNotice("داده‌های دمو با موفقیت بازنشانی شدند (پین پیش‌فرض: ۱۲۳۴).");
   }
 
   return (
@@ -172,6 +177,12 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 در مرورگر و بازگشایی قفل خودکار استفاده می‌شود.
               </p>
             </div>
+
+            {notice && (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800">
+                {notice}
+              </div>
+            )}
 
             {error && (
               <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">

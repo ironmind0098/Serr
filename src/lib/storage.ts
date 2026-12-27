@@ -7,6 +7,7 @@ import {
   verifyVaultKey,
 } from "@/lib/crypto";
 import { MOCK_CLIENTS, MOCK_SESSIONS_SEED } from "@/lib/mock-data";
+import { normalizeDigits } from "@/lib/persian";
 import { getSupabaseClient } from "@/lib/supabase";
 import type {
   AuditLogEntry,
@@ -58,20 +59,29 @@ export async function initializeVaultAndSeed(
   passphrase: string,
   email: string,
   mode: "demo" | "supabase",
-  autoLockMinutes = 5
+  autoLockMinutes = 5,
+  forceResetIfDemoMismatch = false
 ): Promise<{ key: CryptoKey; meta: VaultMeta }> {
+  const cleanPass = normalizeDigits(passphrase.trim());
   const existing = loadVaultMeta();
   if (existing && existing.email === email && existing.mode === mode) {
-    const key = await deriveAesKey(passphrase, existing.salt);
+    const key = await deriveAesKey(cleanPass, existing.salt);
     const valid = await verifyVaultKey(existing.verifier, key);
-    if (!valid) {
+    if (valid) {
+      return { key, meta: existing };
+    }
+    if (!forceResetIfDemoMismatch || mode !== "demo") {
       throw new Error("پین‌کد یا کلید رمزنگاری نادرست است.");
     }
-    return { key, meta: existing };
+    // User clicked quick demo login after changing PIN; reset local demo cleanly
+    clearLocalVault();
+  } else if (existing && mode === "demo") {
+    // Switching demo email: clear old encrypted notes so they don't fail decryption
+    clearLocalVault();
   }
 
   const salt = generateRandomSalt();
-  const key = await deriveAesKey(passphrase, salt);
+  const key = await deriveAesKey(cleanPass, salt);
   const verifier = await createVaultVerifier(key);
   const meta: VaultMeta = {
     salt,
@@ -95,11 +105,12 @@ export async function initializeVaultAndSeed(
 export async function unlockVaultWithPin(
   passphrase: string
 ): Promise<{ key: CryptoKey; meta: VaultMeta }> {
+  const cleanPass = normalizeDigits(passphrase.trim());
   const meta = loadVaultMeta();
   if (!meta) {
     throw new Error("اطلاعات نشست یافت نشد. لطفاً مجدداً وارد شوید.");
   }
-  const key = await deriveAesKey(passphrase, meta.salt);
+  const key = await deriveAesKey(cleanPass, meta.salt);
   const valid = await verifyVaultKey(meta.verifier, key);
   if (!valid) {
     throw new Error("پین‌کد یا رمز عبور نادرست است.");
@@ -586,19 +597,21 @@ export async function changeVaultPinAndReencrypt(
   newPin: string,
   sessionsWithNotes: SessionWithNote[]
 ): Promise<{ key: CryptoKey; meta: VaultMeta }> {
+  const cleanCurrent = normalizeDigits(currentPin.trim());
+  const cleanNew = normalizeDigits(newPin.trim());
   const currentMeta = loadVaultMeta();
   if (!currentMeta) {
     throw new Error("اطلاعات نشست یافت نشد.");
   }
 
-  const oldKey = await deriveAesKey(currentPin, currentMeta.salt);
+  const oldKey = await deriveAesKey(cleanCurrent, currentMeta.salt);
   const valid = await verifyVaultKey(currentMeta.verifier, oldKey);
   if (!valid) {
     throw new Error("پین‌کد فعلی نادرست است.");
   }
 
   const newSalt = generateRandomSalt();
-  const newKey = await deriveAesKey(newPin, newSalt);
+  const newKey = await deriveAesKey(cleanNew, newSalt);
   const newVerifier = await createVaultVerifier(newKey);
 
   if (mode === "supabase") {
@@ -702,6 +715,7 @@ export async function restoreFromDecryptedBackup(
         phone: client.phone,
         birth_date: client.birth_date,
         status: client.status,
+        treatment_goals: client.treatment_goals ?? null,
       },
       { onConflict: "user_id,client_code" }
     );
@@ -715,6 +729,9 @@ export async function restoreFromDecryptedBackup(
         client_code: item.session.client_code,
         session_number: item.session.session_number,
         session_date: item.session.session_date,
+        session_time: item.session.session_time,
+        timezone_label: item.session.timezone_label,
+        session_status: item.session.session_status,
         session_type: item.session.session_type,
         summary_tags: item.session.summary_tags,
       },

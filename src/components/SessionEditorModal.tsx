@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { Lock, ShieldCheck, X } from "lucide-react";
 import { JalaliDatePicker } from "@/components/JalaliDatePicker";
+import { formatGregorianYmd } from "@/lib/jalali";
+import { localYmdToIsoNoon } from "@/lib/persian";
 import type {
   ClientIdentity,
   DecryptedNotePayload,
@@ -66,11 +68,19 @@ export function SessionEditorModal({
     "CL-001";
 
   const [clientCode, setClientCode] = useState(defaultCode);
-  const [sessionDate, setSessionDate] = useState(
-    editingItem
-      ? new Date(editingItem.session.session_date).toISOString().slice(0, 10)
-      : initialDate || new Date().toISOString().slice(0, 10)
-  );
+  const [sessionDate, setSessionDate] = useState(() => {
+    if (editingItem) {
+      const d = new Date(editingItem.session.session_date);
+      return formatGregorianYmd(d.getFullYear(), d.getMonth() + 1, d.getDate());
+    }
+    if (initialDate) return initialDate;
+    const now = new Date();
+    return formatGregorianYmd(
+      now.getFullYear(),
+      now.getMonth() + 1,
+      now.getDate()
+    );
+  });
   const [sessionTime, setSessionTime] = useState(
     editingItem?.session.session_time || "16:00"
   );
@@ -157,7 +167,7 @@ export function SessionEditorModal({
         {
           client_code: clientCode,
           session_number: sessionNumber,
-          session_date: new Date(sessionDate).toISOString(),
+          session_date: localYmdToIsoNoon(sessionDate),
           session_time: sessionTime,
           timezone_label: timezoneLabel,
           session_status: sessionStatus,

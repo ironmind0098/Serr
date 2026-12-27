@@ -100,6 +100,28 @@ export function toPersianDigits(value: string | number): string {
   return String(value).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
 }
 
+/**
+ * Normalizes Persian (۰-۹) and Arabic-Indic (٠-٩) digits to ASCII 0-9.
+ * Crucial so typing "۱۲۳۴" on a Persian keyboard matches PIN "1234".
+ */
+export function normalizeDigits(input: string): string {
+  return input
+    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+}
+
+/**
+ * Converts a local "YYYY-MM-DD" string to an ISO timestamp at local noon (12:00)
+ * so the calendar date never shifts by +/-1 day across negative/positive timezones.
+ */
+export function localYmdToIsoNoon(ymd: string): string {
+  const parts = ymd.slice(0, 10).split("-").map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) {
+    return new Date().toISOString();
+  }
+  return new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0).toISOString();
+}
+
 export function isToday(isoDate: string): boolean {
   const d = new Date(isoDate);
   const now = new Date();
@@ -111,8 +133,19 @@ export function isToday(isoDate: string): boolean {
 }
 
 export function isThisWeek(isoDate: string): boolean {
-  const d = new Date(isoDate).getTime();
-  const now = Date.now();
-  const diffDays = Math.abs(now - d) / (1000 * 60 * 60 * 24);
-  return diffDays <= 7;
+  const d = new Date(isoDate);
+  const now = new Date();
+  const startOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate()
+  ).getTime();
+  const targetDay = new Date(
+    d.getFullYear(),
+    d.getMonth(),
+    d.getDate()
+  ).getTime();
+  const diffDays = (startOfToday - targetDay) / (1000 * 60 * 60 * 24);
+  // Last 7 days including today (0..6 days ago)
+  return diffDays >= 0 && diffDays < 7;
 }
